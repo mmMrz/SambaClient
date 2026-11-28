@@ -19,7 +19,7 @@ echo Live output is also saved to "%LOGFILE%".
 echo Press q in this window to stop the app.
 echo.
 
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Continue'; & flutter run -d windows 2>&1 | Tee-Object -FilePath '%LOGFILE%'; exit $LASTEXITCODE"
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Continue'; & flutter run -d windows 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ } } | Tee-Object -FilePath '%LOGFILE%'; exit $LASTEXITCODE"
 set "EXITCODE=%ERRORLEVEL%"
 
 echo.
