@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,17 +28,6 @@ const _kAudioExtensions = <String>{
 };
 
 const _kArchiveExtensions = <String>{'zip', 'rar', '7z', 'tar', 'gz'};
-
-/// Extensions to route to the system default handler.
-const _kSystemOpenExtensions = <String>{
-  ..._kVideoExtensions,
-  ..._kAudioExtensions,
-  ..._kArchiveExtensions,
-  // documents / other
-  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
-  'exe', 'msi', 'apk', 'iso',
-  'psd', 'ai', 'svg', 'tiff', 'heic',
-};
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -901,7 +889,7 @@ class _ListThumbnailState extends State<_ListThumbnail> {
             height: 40,
             fit: BoxFit.cover,
             cacheWidth: (40 * MediaQuery.devicePixelRatioOf(context)).round(),
-            errorBuilder: (_, __, ___) =>
+            errorBuilder: (_, _, _) =>
                 Icon(Icons.image_outlined, color: Colors.blueGrey.shade400),
           ),
         );
@@ -1026,7 +1014,7 @@ class _ImagePreviewDialogState extends State<_ImagePreviewDialog> {
                                     _bytes!,
                                     fit: BoxFit.contain,
                                     filterQuality: FilterQuality.medium,
-                                    errorBuilder: (_, __, ___) => const Text(
+                                    errorBuilder: (_, _, _) => const Text(
                                       '图片无法解码，可下载后用系统程序打开',
                                       style: TextStyle(
                                         color: Colors.grey,

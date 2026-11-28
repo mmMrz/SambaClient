@@ -4,7 +4,6 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:dart_smb2/dart_smb2.dart' as smb2;
