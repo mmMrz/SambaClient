@@ -559,26 +559,31 @@ class _HomePageState extends State<HomePage> {
               ].join('  ·  '),
               style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
             ),
-            trailing: PopupMenuButton<String>(
-              tooltip: '操作',
-              enabled: !controller.busy,
-              onSelected: (action) => _onItemAction(item, action),
-              itemBuilder: (_) {
-                final isImg = _kImageExtensions
-                    .contains(_extensionOf(item.name));
-                final isText = _kTextExtensions
-                        .contains(_extensionOf(item.name)) ||
-                    item.name.split('.').length <= 1;
-                final openLabel = item.isDirectory
-                    ? '打开文件夹'
-                    : (isImg ? '查看图片' : isText ? '查看文件' : '打开文件');
-                return [
-                  PopupMenuItem(value: 'open', child: Text(openLabel)),
-                  const PopupMenuItem(value: 'download', child: Text('下载到本地')),
-                  const PopupMenuItem(value: 'rename', child: Text('重命名')),
-                  const PopupMenuItem(value: 'delete', child: Text('删除')),
-                ];
-              },
+            // Isolate each row tooltip from ListView's merged semantics tree.
+            trailing: Semantics(
+              container: true,
+              child: PopupMenuButton<String>(
+                tooltip: '操作',
+                enabled: !controller.busy,
+                onSelected: (action) => _onItemAction(item, action),
+                itemBuilder: (_) {
+                  final isImg = _kImageExtensions
+                      .contains(_extensionOf(item.name));
+                  final isText = _kTextExtensions
+                          .contains(_extensionOf(item.name)) ||
+                      item.name.split('.').length <= 1;
+                  final openLabel = item.isDirectory
+                      ? '打开文件夹'
+                      : (isImg ? '查看图片' : isText ? '查看文件' : '打开文件');
+                  return [
+                    PopupMenuItem(value: 'open', child: Text(openLabel)),
+                    const PopupMenuItem(
+                        value: 'download', child: Text('下载到本地')),
+                    const PopupMenuItem(value: 'rename', child: Text('重命名')),
+                    const PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ];
+                },
+              ),
             ),
             onTap: () {
               _selectItem(item);
