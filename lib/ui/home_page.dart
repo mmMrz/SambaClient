@@ -206,15 +206,15 @@ class _HomePageState extends State<HomePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(Icons.lan_rounded, color: scheme.primary, size: 22),
+              child: Icon(Icons.lan_rounded, color: scheme.primary, size: 19),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             const Text('Samba Client'),
           ],
         ),
@@ -733,152 +733,184 @@ class _HomePageState extends State<HomePage> {
   Widget _buildFileBrowser() {
     final conn = controller.active!;
     final scheme = Theme.of(context).colorScheme;
-    final account = conn.username.isEmpty ? '匿名访问' : conn.username;
-    final showStatus = MediaQuery.widthOf(context) >= 680;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer.withValues(alpha: 0.38),
-              borderRadius: BorderRadius.circular(16),
+    return Column(
+      children: [
+        _buildShareStrip(conn),
+        Expanded(
+          child: Material(
+            color: scheme.surfaceContainerLowest,
+            child: Column(
+              children: [
+                _buildWorkspaceBar(),
+                const Divider(height: 1),
+                Expanded(child: _buildFileList()),
+              ],
             ),
+          ),
+        ),
+        if (controller.activity != null) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: _buildOperationStatus(),
+          ),
+        ],
+        if (controller.error != null) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: _buildErrorBanner(controller.error!),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Compact connection summary with live share capacity.
+  Widget _buildShareStrip(SmbConnection conn) {
+    final scheme = Theme.of(context).colorScheme;
+    final width = MediaQuery.widthOf(context);
+    final account = conn.username.isEmpty ? '匿名访问' : conn.username;
+    final usage = controller.diskUsage;
+    return Container(
+      height: 56,
+      padding: EdgeInsets.symmetric(horizontal: width < 600 ? 14 : 20),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lan_outlined, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
             child: Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.lan_rounded,
-                    color: scheme.primary,
-                    size: 21,
+                Flexible(
+                  child: Text(
+                    conn.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        conn.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
+                if (width >= 840) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      '$account · SMB 2/3',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '$account · SMB 2/3 直接会话',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (showStatus) ...[
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.circle, size: 8, color: scheme.primary),
-                        const SizedBox(width: 7),
-                        Text(
-                          '已连接',
-                          style: TextStyle(
-                            color: scheme.primary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: Material(
-              color: scheme.surfaceContainerLowest,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: scheme.outlineVariant),
-              ),
-              child: Column(
-                children: [
-                  _buildBreadcrumb(),
-                  const Divider(),
-                  _buildToolbar(),
-                  const Divider(),
-                  Expanded(child: _buildFileList()),
-                ],
-              ),
+          if (usage != null && width >= 640) ...[
+            const SizedBox(width: 12),
+            _DiskUsageMeter(usage: usage, showBar: width >= 940),
+          ],
+          const SizedBox(width: 16),
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              shape: BoxShape.circle,
             ),
           ),
-          if (controller.activity != null) ...[
-            const SizedBox(height: 12),
-            _buildOperationStatus(),
-          ],
-          if (controller.error != null) ...[
-            const SizedBox(height: 12),
-            _buildErrorBanner(controller.error!),
+          if (width >= 520) ...[
+            const SizedBox(width: 6),
+            Text(
+              '已连接',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildBreadcrumb() {
+  /// Breadcrumb and primary actions share one slim row on wide windows.
+  Widget _buildWorkspaceBar() {
     final scheme = Theme.of(context).colorScheme;
     final crumbs = controller.crumbs;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_upward_rounded, size: 19),
-            onPressed: crumbs.isEmpty || controller.busy
-                ? null
-                : () => controller.goUp(),
-            tooltip: '上级目录',
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: CrumbBar(
-              crumbs: crumbs,
-              onNavigate: (index) {
-                if (!controller.busy) controller.goUp(crumbIndex: index);
-              },
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inlineActions = constraints.maxWidth >= 860;
+        final showLabels = constraints.maxWidth >= 720;
+        final showCount = constraints.maxWidth >= 620;
+        final actions = _buildHeaderActions(showLabels: showLabels);
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 10, 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: crumbs.isEmpty || controller.busy
+                        ? null
+                        : () => controller.goUp(),
+                    tooltip: '上级目录',
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 34,
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: CrumbBar(
+                      crumbs: crumbs,
+                      onNavigate: (index) {
+                        if (!controller.busy) {
+                          controller.goUp(crumbIndex: index);
+                        }
+                      },
+                    ),
+                  ),
+                  if (showCount) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '${controller.items.length} 个项目',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                  if (inlineActions) ...[
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 1,
+                      height: 20,
+                      color: scheme.outlineVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    ...actions,
+                  ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            '${controller.items.length} 个项目',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
-          ),
-        ],
-      ),
+            if (!inlineActions)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -974,30 +1006,77 @@ class _HomePageState extends State<HomePage> {
       ? '${(bytes / 1024).toStringAsFixed(0)} KB'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 
-  Widget _buildToolbar() {
+  List<Widget> _buildHeaderActions({required bool showLabels}) {
     final hasFiles = controller.items.any((item) => !item.isDirectory);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            FilledButton.tonalIcon(
-              onPressed: controller.busy ? null : _doUpload,
-              icon: const Icon(Icons.drive_folder_upload_outlined, size: 19),
-              label: const Text('上传本地文件夹'),
-            ),
-            _toolBtn(Icons.create_new_folder_outlined, '新建文件夹', _newFolder),
-            _toolBtn(
-              Icons.file_download_outlined,
-              '全部下载',
-              _downloadAll,
-              enabled: hasFiles,
-            ),
-          ],
+    return [
+      _headerAction(
+        icon: Icons.drive_folder_upload_outlined,
+        label: '上传文件夹',
+        onPressed: controller.busy ? null : _doUpload,
+        primary: true,
+        showLabel: showLabels,
+      ),
+      _headerAction(
+        icon: Icons.create_new_folder_outlined,
+        label: '新建文件夹',
+        onPressed: controller.busy ? null : _newFolder,
+        showLabel: showLabels,
+      ),
+      _headerAction(
+        icon: Icons.file_download_outlined,
+        label: '全部下载',
+        onPressed: controller.busy || !hasFiles ? null : _downloadAll,
+        showLabel: showLabels,
+      ),
+    ];
+  }
+
+  Widget _headerAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+    required bool showLabel,
+    bool primary = false,
+  }) {
+    if (!showLabel) {
+      return IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 19),
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        padding: EdgeInsets.zero,
+      );
+    }
+    const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 6);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(9),
+    );
+    const textStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+    if (primary) {
+      return FilledButton.tonalIcon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 17),
+        label: Text(label),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 34),
+          padding: padding,
+          shape: shape,
+          textStyle: textStyle,
+          visualDensity: VisualDensity.compact,
         ),
+      );
+    }
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 17),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 34),
+        padding: padding,
+        shape: shape,
+        textStyle: textStyle,
+        visualDensity: VisualDensity.compact,
       ),
     );
   }
@@ -1006,19 +1085,6 @@ class _HomePageState extends State<HomePage> {
     final name = await _promptText('新建文件夹', '输入文件夹名称');
     if (name == null || name.isEmpty) return;
     await controller.createFolder(name);
-  }
-
-  Widget _toolBtn(
-    IconData icon,
-    String label,
-    Future<void> Function() onTap, {
-    bool enabled = true,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: controller.busy || !enabled ? null : onTap,
-      icon: Icon(icon, size: 18),
-      label: Text(label),
-    );
   }
 
   Widget _buildFileList() {
@@ -1067,9 +1133,9 @@ class _HomePageState extends State<HomePage> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 3),
+      separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
         final item = items[index];
         final isImage = _kImageExtensions.contains(_extensionOf(item.name));
@@ -1096,23 +1162,21 @@ class _HomePageState extends State<HomePage> {
             enabled: !controller.busy,
             selected: _selectedPath == item.relativePath,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 4,
+              horizontal: 12,
+              vertical: 2,
             ),
             leading: isImage
                 ? _ListThumbnail(controller: controller, item: item)
                 : Container(
-                    width: 42,
-                    height: 42,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: item.isDirectory
-                          ? scheme.secondaryContainer.withValues(alpha: 0.65)
-                          : scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       _iconForItem(item),
-                      size: 21,
+                      size: 19,
                       color: item.isDirectory
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
@@ -1709,10 +1773,73 @@ String _fmtSize(int bytes) {
   return '${(bytes / 1073741824).toStringAsFixed(2)} GB';
 }
 
+String _fmtCapacity(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final digits = value >= 100 || unit <= 1 ? 0 : 1;
+  return '${value.toStringAsFixed(digits)} ${units[unit]}';
+}
+
 String _fmtTime(DateTime d) {
   String two(int x) => x.toString().padLeft(2, '0');
   return '${d.year}-${two(d.month)}-${two(d.day)} '
       '${two(d.hour)}:${two(d.minute)}';
+}
+
+/// Compact "used / free" readout for the connected share.
+class _DiskUsageMeter extends StatelessWidget {
+  const _DiskUsageMeter({required this.usage, required this.showBar});
+
+  final SmbDiskUsage usage;
+  final bool showBar;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final percent = (usage.usedRatio * 100).round();
+    return Tooltip(
+      message:
+          '已用 ${_fmtCapacity(usage.usedBytes)} / 共 ${_fmtCapacity(usage.totalBytes)}（$percent%）',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '已用 ${_fmtCapacity(usage.usedBytes)}',
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          ),
+          if (showBar) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 84,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: usage.usedRatio,
+                  minHeight: 4,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  color: usage.usedRatio >= 0.9 ? scheme.error : scheme.primary,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(width: 10),
+          Text(
+            '剩余 ${_fmtCapacity(usage.freeBytes)}',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class CrumbBar extends StatelessWidget {
@@ -1740,7 +1867,7 @@ class CrumbBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Icon(
                 Icons.chevron_right_rounded,
-                size: 15,
+                size: 14,
                 color: scheme.onSurfaceVariant,
               ),
             ),
@@ -1766,24 +1893,24 @@ class CrumbBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: selected
-          ? scheme.primaryContainer.withValues(alpha: 0.55)
+          ? scheme.primary.withValues(alpha: 0.08)
           : const Color(0x00000000),
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: () => onNavigate(index),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(8),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (showHome) ...[
                 Icon(
                   Icons.home_outlined,
-                  size: 16,
+                  size: 15,
                   color: selected ? scheme.primary : scheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
               ],
               Text(
                 label,

@@ -48,6 +48,22 @@ class SmbConnection {
   String get label => '\\\\$server\\$share';
 }
 
+/// Filesystem capacity reported by the server for the mounted share.
+class SmbDiskUsage {
+  final int totalBytes;
+  final int freeBytes;
+
+  const SmbDiskUsage({required this.totalBytes, required this.freeBytes});
+
+  int get usedBytes {
+    final used = totalBytes - freeBytes;
+    return used < 0 ? 0 : used;
+  }
+
+  double get usedRatio =>
+      totalBytes <= 0 ? 0 : (usedBytes / totalBytes).clamp(0.0, 1.0);
+}
+
 /// Saved connection record (for "recent connections").
 class SavedConnection {
   final String server;
@@ -66,22 +82,21 @@ class SavedConnection {
   String get label => '\\\\$server\\$share';
 
   Map<String, dynamic> toJson() => {
-        'server': server,
-        'share': share,
-        'username': username,
-        'password': password,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'server': server,
+    'share': share,
+    'username': username,
+    'password': password,
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   factory SavedConnection.fromJson(Map<String, dynamic> j) => SavedConnection(
-        server: j['server'] as String,
-        share: j['share'] as String,
-        username: (j['username'] as String?) ?? '',
-        password: (j['password'] as String?) ?? '',
-        createdAt:
-            DateTime.tryParse(j['createdAt'] as String? ?? '') ??
-            DateTime.now(),
-      );
+    server: j['server'] as String,
+    share: j['share'] as String,
+    username: (j['username'] as String?) ?? '',
+    password: (j['password'] as String?) ?? '',
+    createdAt:
+        DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+  );
 }
 
 class SmbException implements Exception {
@@ -203,15 +218,17 @@ class SmbService {
     // connect never leaves the user without a working session.
     final smb2.Smb2Pool pool;
     try {
-      pool = await _guard(() => smb2.Smb2Pool.connect(
-            host: server.trim(),
-            share: share.trim(),
-            // Empty username → anonymous login; a non-empty username with an
-            // empty password logs on to an account whose password is empty.
-            user: uname.isEmpty ? null : uname,
-            password: uname.isEmpty ? null : psw,
-            workers: 2,
-          ));
+      pool = await _guard(
+        () => smb2.Smb2Pool.connect(
+          host: server.trim(),
+          share: share.trim(),
+          // Empty username → anonymous login; a non-empty username with an
+          // empty password logs on to an account whose password is empty.
+          user: uname.isEmpty ? null : uname,
+          password: uname.isEmpty ? null : psw,
+          workers: 2,
+        ),
+      );
     } on SmbException catch (e) {
       throw SmbException('连接 $id 失败：${e.message}');
     }
@@ -244,25 +261,30 @@ class SmbService {
     if (_pools.isEmpty) return;
     final pools = _pools.values.toList();
     _pools.clear();
-    await Future.wait(pools.map((pool) async {
-      try {
-        await pool.disconnect();
-      } catch (_) {
-        // Shutdown is best-effort; the process is releasing the sessions.
-      }
-    }));
+    await Future.wait(
+      pools.map((pool) async {
+        try {
+          await pool.disconnect();
+        } catch (_) {
+          // Shutdown is best-effort; the process is releasing the sessions.
+        }
+      }),
+    );
   }
 
   /// List a directory (share-relative).
   Future<List<SmbFileItem>> list(String id, String relativePath) async {
     final pool = _pool(id);
-    final entries = await _guard(() => pool.listDirectory(_poolPath(relativePath)));
+    final entries = await _guard(
+      () => pool.listDirectory(_poolPath(relativePath)),
+    );
     final items = <SmbFileItem>[
       for (final e in entries)
         SmbFileItem(
           name: e.name,
-          relativePath:
-              relativePath.isEmpty ? e.name : '$relativePath$_sep${e.name}',
+          relativePath: relativePath.isEmpty
+              ? e.name
+              : '$relativePath$_sep${e.name}',
           isDirectory: e.isDirectory,
           size: e.isDirectory ? null : e.size,
           lastModified: e.stat.modified,
@@ -273,6 +295,19 @@ class SmbService {
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
     return items;
+  }
+
+  /// Capacity of the share's filesystem. Returns null when the server does not
+  /// report usage; this is optional metadata and must not break browsing.
+  Future<SmbDiskUsage?> diskUsage(String id) async {
+    final pool = _pool(id);
+    try {
+      final vfs = await _guard(() => pool.statvfs(''));
+      if (vfs.totalSize <= 0) return null;
+      return SmbDiskUsage(totalBytes: vfs.totalSize, freeBytes: vfs.freeSize);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Read a file's bytes.
@@ -298,12 +333,14 @@ class SmbService {
     final pool = _pool(id);
     final name = _sanitize(_baseName(relativePath));
     final dest = '$destDir$_sep$name';
-    await _guard(() => pool.downloadToFile(
-          _poolPath(relativePath),
-          dest,
-          onProgress: onProgress,
-          cancelToken: cancelToken,
-        ));
+    await _guard(
+      () => pool.downloadToFile(
+        _poolPath(relativePath),
+        dest,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+      ),
+    );
     return dest;
   }
 
@@ -337,12 +374,12 @@ class SmbService {
   }
 
   /// Copy a local file into the share directory.
-  Future<void> upload(
-      String id, String localPath, String destRelativeDir) {
+  Future<void> upload(String id, String localPath, String destRelativeDir) {
     final pool = _pool(id);
     final name = _sanitize(_baseName(localPath));
-    final target =
-        destRelativeDir.isEmpty ? name : '$destRelativeDir$_sep$name';
+    final target = destRelativeDir.isEmpty
+        ? name
+        : '$destRelativeDir$_sep$name';
     return _guard(() => pool.uploadFile(localPath, _poolPath(target)));
   }
 
@@ -375,8 +412,9 @@ class SmbService {
       for (final child in children) {
         cancelToken?.throwIfCancelled();
         final segName = _baseName(child.path);
-        final target =
-            relBackslash.isEmpty ? segName : '$relBackslash$_sep$segName';
+        final target = relBackslash.isEmpty
+            ? segName
+            : '$relBackslash$_sep$segName';
         try {
           if (child is io.Directory) {
             // Create this directory on the share before descending so the
@@ -411,23 +449,28 @@ class SmbService {
   }
 
   /// Create a new folder in the share.
-  Future<void> createDirectory(
-      String id, String parentRelative, String name) {
+  Future<void> createDirectory(String id, String parentRelative, String name) {
     final pool = _pool(id);
     final clean = _sanitize(name);
     if (clean.isEmpty) throw SmbException('文件夹名无效。');
-    final target =
-        parentRelative.isEmpty ? clean : '$parentRelative$_sep$clean';
+    final target = parentRelative.isEmpty
+        ? clean
+        : '$parentRelative$_sep$clean';
     return _guard(() => pool.mkdir(_poolPath(target), recursive: true));
   }
 
   /// Delete a file or folder in the share (folders recursively).
   Future<void> delete(
-      String id, String relativePath, {required bool isDirectory}) {
+    String id,
+    String relativePath, {
+    required bool isDirectory,
+  }) {
     final pool = _pool(id);
-    return _guard(() => isDirectory
-        ? pool.rmdir(_poolPath(relativePath), recursive: true)
-        : pool.deleteFile(_poolPath(relativePath)));
+    return _guard(
+      () => isDirectory
+          ? pool.rmdir(_poolPath(relativePath), recursive: true)
+          : pool.deleteFile(_poolPath(relativePath)),
+    );
   }
 
   /// Rename / move within the share.
@@ -443,10 +486,12 @@ class SmbService {
     final target = toParentRelative.isEmpty
         ? clean
         : '$toParentRelative$_sep$clean';
-    return _guard(() => pool.rename(
-          _poolPath(fromRelative),
-          _poolPath(target),
-          overwrite: true,
-        ));
+    return _guard(
+      () => pool.rename(
+        _poolPath(fromRelative),
+        _poolPath(target),
+        overwrite: true,
+      ),
+    );
   }
 }

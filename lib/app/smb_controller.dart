@@ -19,6 +19,9 @@ class SmbController extends ChangeNotifier {
   SmbConnection? active;
   String currentDir = ''; // share-relative path of the open folder.
   List<SmbFileItem> items = [];
+
+  /// Capacity of the connected share's filesystem; null when unavailable.
+  SmbDiskUsage? diskUsage;
   bool busy = false;
   String? error;
 
@@ -76,18 +79,22 @@ class SmbController extends ChangeNotifier {
         // both succeed; otherwise the session is torn down again.
         final rootItems = await service.list(conn.id, '');
         if (remember) {
-          store.add(SavedConnection(
-            server: conn.server,
-            share: conn.share,
-            username: username ?? '',
-            password: password ?? '',
-            createdAt: DateTime.now(),
-          ));
+          store.add(
+            SavedConnection(
+              server: conn.server,
+              share: conn.share,
+              username: username ?? '',
+              password: password ?? '',
+              createdAt: DateTime.now(),
+            ),
+          );
           saved = store.load();
         }
         active = conn;
         currentDir = '';
         items = rootItems;
+        diskUsage = null;
+        unawaited(_loadDiskUsage(conn.id));
         return conn;
       } catch (_) {
         await service.disconnect(conn.id);
@@ -110,7 +117,8 @@ class SmbController extends ChangeNotifier {
       password: c.password,
       remember: false,
     );
-    final isMostRecent = saved.isNotEmpty &&
+    final isMostRecent =
+        saved.isNotEmpty &&
         saved.first.server == c.server &&
         saved.first.share == c.share;
     if (connection != null && !isMostRecent) {
@@ -134,6 +142,15 @@ class SmbController extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------- browse
+  /// Refresh share capacity without disturbing the file list when the server
+  /// does not support the query.
+  Future<void> _loadDiskUsage(String id) async {
+    final usage = await service.diskUsage(id);
+    if (active?.id != id) return;
+    diskUsage = usage;
+    notifyListeners();
+  }
+
   Future<void> refresh() async {
     final a = active;
     if (a == null) return;
@@ -144,6 +161,7 @@ class SmbController extends ChangeNotifier {
       final result = await service.list(a.id, currentDir);
       if (gen == _refreshGeneration) {
         items = result;
+        unawaited(_loadDiskUsage(a.id));
       }
     } catch (e) {
       if (gen == _refreshGeneration) {
@@ -184,11 +202,14 @@ class SmbController extends ChangeNotifier {
   void goUp({int? crumbIndex}) {
     final segs = _segments;
     if (crumbIndex == null) {
-      currentDir =
-          segs.length <= 1 ? '' : segs.sublist(0, segs.length - 1).join(r'\');
+      currentDir = segs.length <= 1
+          ? ''
+          : segs.sublist(0, segs.length - 1).join(r'\');
     } else {
-      currentDir =
-          crumbIndex <= 0 ? '' : segs.sublist(0, crumbIndex + 1).join(r'\');
+      // -1 is the root crumb; index 0 is the first nested folder.
+      currentDir = crumbIndex < 0
+          ? ''
+          : segs.sublist(0, crumbIndex + 1).join(r'\');
     }
     _refreshGeneration++;
     refresh();
@@ -336,21 +357,23 @@ class SmbController extends ChangeNotifier {
   }
 
   Future<void> createFolder(String name) => _runGuarded(
-        () => service.createDirectory(active!.id, currentDir, name),
-        message: '正在新建文件夹',
-      );
+    () => service.createDirectory(active!.id, currentDir, name),
+    message: '正在新建文件夹',
+  );
 
   Future<void> deleteItem(SmbFileItem item) => _runGuarded(
-        () => service.delete(active!.id, item.relativePath,
-            isDirectory: item.isDirectory),
-        message: '正在删除 ${item.name}',
-      );
+    () => service.delete(
+      active!.id,
+      item.relativePath,
+      isDirectory: item.isDirectory,
+    ),
+    message: '正在删除 ${item.name}',
+  );
 
   Future<void> renameItem(SmbFileItem item, String newName) => _runGuarded(
-        () => service.rename(
-            active!.id, item.relativePath, currentDir, newName),
-        message: '正在重命名 ${item.name}',
-      );
+    () => service.rename(active!.id, item.relativePath, currentDir, newName),
+    message: '正在重命名 ${item.name}',
+  );
 
   Future<String?> readText(SmbFileItem item) async {
     final a = active;
@@ -417,7 +440,10 @@ class SmbController extends ChangeNotifier {
   }
 
   Future<Uint8List?> _fetchThumbnail(
-      String id, SmbFileItem item, String key) async {
+    String id,
+    SmbFileItem item,
+    String key,
+  ) async {
     await _acquireThumbnailSlot();
     try {
       final bytes = await service.readBytes(id, item.relativePath);
@@ -552,6 +578,7 @@ class SmbController extends ChangeNotifier {
       active = null;
       currentDir = '';
       items = [];
+      diskUsage = null;
       progressDone = null;
       progressTotal = null;
       busy = false;

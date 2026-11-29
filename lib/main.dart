@@ -24,9 +24,9 @@ class SambaClientApp extends StatelessWidget {
 
 ThemeData _buildTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF176B5B),
+    seedColor: const Color(0xFF2B579A),
     brightness: Brightness.light,
-  );
+  ).copyWith(surface: const Color(0xFFF5F6F8));
   final outline = OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: scheme.outlineVariant),
@@ -44,10 +44,10 @@ ThemeData _buildTheme() {
       surfaceTintColor: const Color(0x00000000),
       centerTitle: false,
       elevation: 0,
-      toolbarHeight: 72,
+      toolbarHeight: 60,
       titleTextStyle: TextStyle(
         color: scheme.onSurface,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.2,
       ),
@@ -117,8 +117,8 @@ ThemeData _buildTheme() {
       iconColor: scheme.onSurfaceVariant,
       textColor: scheme.onSurface,
       selectedColor: scheme.primary,
-      selectedTileColor: scheme.secondaryContainer.withValues(alpha: 0.55),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      selectedTileColor: scheme.primary.withValues(alpha: 0.07),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
