@@ -63,6 +63,8 @@ class SavedConnection {
     required this.createdAt,
   });
 
+  String get label => '\\\\$server\\$share';
+
   Map<String, dynamic> toJson() => {
         'server': server,
         'share': share,

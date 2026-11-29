@@ -103,13 +103,28 @@ class SmbController extends ChangeNotifier {
   }
 
   Future<void> openSaved(SavedConnection c) async {
-    await connect(
+    final connection = await connect(
       server: c.server,
       share: c.share,
       username: c.username,
       password: c.password,
       remember: false,
     );
+    final isMostRecent = saved.isNotEmpty &&
+        saved.first.server == c.server &&
+        saved.first.share == c.share;
+    if (connection != null && !isMostRecent) {
+      try {
+        // Reinsert the existing record so the next launch restores the most
+        // recently used share, without changing its credentials or schema.
+        store.add(c);
+        saved = store.load();
+        notifyListeners();
+      } catch (_) {
+        // Recency is a convenience; a read-only store must not invalidate an
+        // SMB session that has already connected successfully.
+      }
+    }
   }
 
   void removeSaved(SavedConnection c) {
@@ -123,7 +138,6 @@ class SmbController extends ChangeNotifier {
     final a = active;
     if (a == null) return;
     final gen = _refreshGeneration;
-    busy = true;
     error = null;
     notifyListeners();
     try {
@@ -138,7 +152,8 @@ class SmbController extends ChangeNotifier {
       }
     } finally {
       if (gen == _refreshGeneration) {
-        busy = false;
+        // Directory navigation is intentionally non-blocking: the previous
+        // list stays interactive until the new result arrives.
         notifyListeners();
       }
     }
