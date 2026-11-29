@@ -1,0 +1,71 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Show tool versions
+        run: flutter --version
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package release zip
+        shell: pwsh
+        run: |
+          $versionLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\S+)' | Select-Object -First 1
+          if (-not $versionLine) {
+            throw 'Could not read the version field from pubspec.yaml.'
+          }
+          $version = $versionLine.Matches[0].Groups[1].Value
+          $zipName = "samba_client-$version-windows-x64.zip"
+
+          $staging = Join-Path $env:RUNNER_TEMP 'package'
+          $appDir = Join-Path $staging 'samba_client'
+          New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+          Copy-Item -Path 'build/windows/x64/runner/Release/*' -Destination $appDir -Recurse -Force
+          Compress-Archive -Path $appDir -DestinationPath $zipName -Force
+
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "Packaged $zipName"
+
+      - name: Upload zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: samba_client-windows-x64
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
+          generate_release_notes: true
